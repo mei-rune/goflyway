@@ -43,7 +43,15 @@ func CopyMigrateTable(
 		return fmt.Errorf("ensure gooselite version table: %w", err)
 	}
 
-	// 4. 获取最新Flyway版本记录
+	// 4. 如果 gooselite 版本表已经有从 Flyway 搬过来的数据（version_id > 0），
+	//    说明搬过了，直接跳过。version_id = 0 是 gooselite 自己建表时插入的
+	//    初始化记录，不算真正搬过来的 Flyway 数据。
+	var existingCount int
+	if err := db.QueryRow("SELECT COUNT(*) FROM " + gooseliteTable + " WHERE version_id > 0").Scan(&existingCount); err == nil && existingCount > 0 {
+		return nil
+	}
+
+	// 5. 获取最新Flyway版本记录
 	migrations, err := getAllFlywayVersions(db, flywayTable)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -56,7 +64,7 @@ func CopyMigrateTable(
 		return fmt.Errorf("Flyway表 %s 无版本记录", flywayTable)
 	}
 
-	// 5. 逐条插入 gooselite 版本表
+	// 6. 逐条插入 gooselite 版本表
 	for _, migration := range migrations {
 		if migration.version == "" {
 			return fmt.Errorf("Flyway表 %s 无版本记录", flywayTable)
