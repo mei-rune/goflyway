@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync/atomic"
 	"unicode"
 )
 
@@ -426,6 +427,7 @@ func (t *Tokenizer) peekRune() (rune, error) {
 
 // readUntilDelimiter 读取直到遇到自定义分隔符
 func readUntilDelimiter(reader *bufio.Reader, delim string) (string, string, error) {
+	atomic.AddInt64(&statDelimiterCalls, 1)
 	var builder strings.Builder
 
 	for {
@@ -433,6 +435,7 @@ func readUntilDelimiter(reader *bufio.Reader, delim string) (string, string, err
 		if err != nil {
 			return builder.String(), delim, err
 		}
+		atomic.AddInt64(&statDelimiterRunes, 1)
 		builder.WriteRune(r)
 
 		s := builder.String()

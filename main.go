@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dimchansky/utfbom"
 	"github.com/mei-rune/gooselite"
@@ -25,6 +26,10 @@ type Config struct {
 }
 
 func Convert(inputPath, outputDir, baseYear string) (string, error) {
+	begin := time.Now()
+	before := profileSnapshot()
+	tracef("CONVERT BEGIN input=%s output=%s baseYear=%s", inputPath, outputDir, baseYear)
+
 	inputFS, closer, err := getInputFS(nil, inputPath)
 	if err != nil {
 		return "", fmt.Errorf("failed to initialize input filesystem: %w", err)
@@ -38,6 +43,13 @@ func Convert(inputPath, outputDir, baseYear string) (string, error) {
 	}
 
 	err = processFS(inputFS, outputDir, baseYear)
+
+	elapsed := time.Since(begin)
+	snap := profileSnapshot().diff(before)
+	fmt.Printf("[goflyway-summary] %s input=%s output=%s elapsed=%s splitTotal=%s delimCalls=%d delimRunes=%d err=%v\n",
+		time.Now().Format(time.RFC3339), inputPath, outputDir, elapsed,
+		snap.splitDuration(), snap.DelimiterCalls, snap.DelimiterRunes, err)
+
 	return outputDir, err
 }
 
@@ -252,14 +264,24 @@ func processFS(fsys fs.FS, outputDir string, baseYear string) error {
 			return nil
 		}
 
+		fileBegin := time.Now()
+		before := profileSnapshot()
+
+		var fileSize int64
+		if info, e := d.Info(); e == nil {
+			fileSize = info.Size()
+		}
+
 		file, err := fsys.Open(path)
 		if err != nil {
 			return fmt.Errorf("failed to open %s: %w", path, err)
 		}
 		defer file.Close()
 
+		convStart := time.Now()
 		content, err := ConvertFlywayToGoose(utfbom.SkipOnly(file))
 		// content, err := io.ReadAll(file)
+		convElapsed := time.Since(convStart)
 		if err != nil {
 			return fmt.Errorf("failed to read %s: %w", path, err)
 		}
@@ -270,9 +292,23 @@ func processFS(fsys fs.FS, outputDir string, baseYear string) error {
 		}
 
 		outputPath := filepath.Join(outputDir, gooseliteName)
+		writeStart := time.Now()
 		if err := os.WriteFile(outputPath, []byte(content), 0644); err != nil {
 			return fmt.Errorf("failed to write %s: %w", outputPath, err)
 		}
+		writeElapsed := time.Since(writeStart)
+
+		snap := profileSnapshot().diff(before)
+		total := time.Since(fileBegin)
+		if total >= SlowThreshold {
+			slowf("SLOW FILE path=%s size=%d total=%s split=%s post=%s write=%s delimCalls=%d delimRunes=%d",
+				path, fileSize, total, snap.splitDuration(),
+				convElapsed-snap.splitDuration(), writeElapsed,
+				snap.DelimiterCalls, snap.DelimiterRunes)
+		}
+		tracef("FILE path=%s size=%d total=%s split=%s post=%s write=%s",
+			path, fileSize, total, snap.splitDuration(),
+			convElapsed-snap.splitDuration(), writeElapsed)
 
 		fmt.Printf("Converted: %s -> %s\n", path, gooseliteName)
 		return nil

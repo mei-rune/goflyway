@@ -4,6 +4,8 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"sync/atomic"
+	"time"
 )
 
 var SqlHandleHooks []func(string) (string, error)
@@ -17,7 +19,9 @@ var legacyStatementDirectiveRE = regexp.MustCompile(`(?i)--\s*\+statement(Begin|
 // ConvertFlywayToGoose 将 Flyway SQL 转换为 Goose SQL 格式
 func ConvertFlywayToGoose(in io.Reader) (string, error) {
 	// 分割 SQL 语句
+	splitStart := time.Now()
 	statements, err := Split(in)
+	atomic.AddInt64(&statSplitNanos, int64(time.Since(splitStart)))
 	if err != nil {
 		return "", err
 	}
@@ -67,7 +71,7 @@ func ConvertFlywayToGoose(in io.Reader) (string, error) {
 		}
 		////////////////////////////////////////////
 
-			// 去除尾部空白（但不能去除 StatementEnd 后面的内容）
+		// 去除尾部空白（但不能去除 StatementEnd 后面的内容）
 		if !gooseStatementDirectiveRE.MatchString(trimmedStmt) {
 			trimmedStmt = strings.TrimRight(trimmedStmt, "\n\r\t ")
 		}
