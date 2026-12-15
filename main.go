@@ -27,7 +27,7 @@ type Config struct {
 
 func Convert(inputPath, outputDir, baseYear string) (string, error) {
 	begin := time.Now()
-	before := profileSnapshot()
+	before := snapshot()
 	tracef("CONVERT BEGIN input=%s output=%s baseYear=%s", inputPath, outputDir, baseYear)
 
 	inputFS, closer, err := getInputFS(nil, inputPath)
@@ -45,7 +45,7 @@ func Convert(inputPath, outputDir, baseYear string) (string, error) {
 	err = processFS(inputFS, outputDir, baseYear)
 
 	elapsed := time.Since(begin)
-	snap := profileSnapshot().diff(before)
+	snap := snapshot().diff(before)
 	fmt.Printf("[goflyway-summary] %s input=%s output=%s elapsed=%s splitTotal=%s delimCalls=%d delimRunes=%d err=%v\n",
 		time.Now().Format(time.RFC3339), inputPath, outputDir, elapsed,
 		snap.splitDuration(), snap.DelimiterCalls, snap.DelimiterRunes, err)
@@ -265,7 +265,7 @@ func processFS(fsys fs.FS, outputDir string, baseYear string) error {
 		}
 
 		fileBegin := time.Now()
-		before := profileSnapshot()
+		before := snapshot()
 
 		var fileSize int64
 		if info, e := d.Info(); e == nil {
@@ -298,7 +298,7 @@ func processFS(fsys fs.FS, outputDir string, baseYear string) error {
 		}
 		writeElapsed := time.Since(writeStart)
 
-		snap := profileSnapshot().diff(before)
+		snap := snapshot().diff(before)
 		total := time.Since(fileBegin)
 		if total >= SlowThreshold {
 			slowf("SLOW FILE path=%s size=%d total=%s split=%s post=%s write=%s delimCalls=%d delimRunes=%d",

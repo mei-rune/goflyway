@@ -57,7 +57,7 @@ type profileSnapshot struct {
 	DelimiterRunes int64
 }
 
-func profileSnapshot() profileSnapshot {
+func snapshot() profileSnapshot {
 	return profileSnapshot{
 		SplitNanos:     atomic.LoadInt64(&statSplitNanos),
 		DelimiterCalls: atomic.LoadInt64(&statDelimiterCalls),
